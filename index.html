@@ -1,0 +1,492 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>推箱子游戏 - GitHub Pages</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: Arial, sans-serif;
+            background: linear-gradient(135deg, #6a11cb 0%, #2575fc 100%);
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 20px;
+            color: white;
+        }
+        .header {
+            text-align: center;
+            margin: 20px 0;
+            padding: 20px;
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 15px;
+            backdrop-filter: blur(10px);
+            max-width: 800px;
+            width: 100%;
+        }
+        h1 {
+            font-size: 2.5rem;
+            margin-bottom: 10px;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.3);
+        }
+        .game-container {
+            background: rgba(255, 255, 255, 0.95);
+            border-radius: 15px;
+            padding: 20px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.3);
+            text-align: center;
+            max-width: 800px;
+            width: 100%;
+        }
+        canvas {
+            display: block;
+            margin: 0 auto;
+            border: 3px solid #333;
+            border-radius: 10px;
+            background: white;
+        }
+        .controls {
+            margin: 20px 0;
+            padding: 15px;
+            background: #f8f9fa;
+            border-radius: 10px;
+            color: #333;
+        }
+        .controls h3 {
+            color: #2575fc;
+            margin-bottom: 10px;
+        }
+        .key {
+            display: inline-block;
+            padding: 5px 10px;
+            margin: 2px;
+            background: #e9ecef;
+            border-radius: 5px;
+            border: 1px solid #ccc;
+            font-weight: bold;
+        }
+        .mobile-warning {
+            display: none;
+            background: #ffcc00;
+            color: #333;
+            padding: 10px;
+            border-radius: 5px;
+            margin: 10px 0;
+        }
+        @media (max-width: 650px) {
+            .mobile-warning { display: block; }
+            canvas {
+                width: 95vw;
+                height: 95vw;
+            }
+            h1 { font-size: 1.8rem; }
+        }
+        @media (max-width: 400px) {
+            body { padding: 10px; }
+            .game-container { padding: 10px; }
+            canvas {
+                width: 100%;
+                height: auto;
+            }
+        }
+        .status {
+            font-size: 1.2rem;
+            margin: 10px 0;
+            color: #333;
+        }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>🚀 推箱子游戏</h1>
+        <p>将箱子推到目标点，完成所有关卡！</p>
+    </div>
+    
+    <div class="mobile-warning">
+        📱 移动设备建议使用横向屏幕获得更好体验
+    </div>
+    
+    <div class="game-container">
+        <div class="status">
+            关卡: <span id="levelDisplay">1</span>/<span id="totalLevels">2</span>
+            步数: <span id="moveCount">0</span>
+        </div>
+        
+        <canvas id="gameCanvas" width="600" height="600"></canvas>
+        
+        <div class="controls">
+            <h3>🎮 操作说明</h3>
+            <p>
+                <span class="key">↑</span>
+                <span class="key">↓</span>
+                <span class="key">←</span>
+                <span class="key">→</span>
+                移动角色
+                | <span class="key">R</span> 重新开始
+                | <span class="key">Z</span> 撤销一步
+            </p>
+            <p>💡 点击画面上你想移动的方向也可以操作</p>
+        </div>
+    </div>
+    
+    <div style="margin-top: 20px; text-align: center; font-size: 0.9rem; opacity: 0.8;">
+        <p>游戏部署在 GitHub Pages | 按 F5 重新开始游戏</p>
+    </div>
+
+    <script>
+        // 游戏核心代码
+        const CONFIG = {
+            BLOCK_SIZE: 40,
+            COLORS: {
+                WALL: '#4a5568',
+                FLOOR: '#f7fafc',
+                TARGET: '#e53e3e',
+                BOX: '#d69e2e',
+                BOX_ON_TARGET: '#b7791f',
+                PLAYER: '#4299e1',
+                PLAYER_ON_TARGET: '#2b6cb0'
+            }
+        };
+
+        class SokobanGame {
+            constructor() {
+                this.canvas = document.getElementById('gameCanvas');
+                this.ctx = this.canvas.getContext('2d');
+                this.levels = this.createLevels();
+                this.currentLevel = 0;
+                this.moveHistory = [];
+                this.moveCount = 0;
+                this.init();
+            }
+
+            createLevels() {
+                return [
+                    {
+                        grid: [
+                            [1,1,1,1,1,1,1,1,1,1],
+                            [1,0,0,0,0,0,0,0,0,1],
+                            [1,0,0,0,0,0,0,0,0,1],
+                            [1,0,0,1,1,1,1,0,0,1],
+                            [1,0,0,2,0,0,1,0,0,1],
+                            [1,0,0,3,0,0,1,0,0,1],
+                            [1,0,0,0,3,3,2,0,0,1],
+                            [1,0,0,4,0,0,0,0,0,1],
+                            [1,0,0,0,0,0,0,0,0,1],
+                            [1,1,1,1,1,1,1,1,1,1]
+                        ],
+                        player: {x: 3, y: 7}
+                    },
+                    {
+                        grid: [
+                            [1,1,1,1,1,1,1,1,1,1],
+                            [1,0,0,0,1,0,0,0,0,1],
+                            [1,0,0,0,1,0,0,0,0,1],
+                            [1,0,0,0,0,0,1,1,1,1],
+                            [1,0,1,1,0,0,2,0,2,1],
+                            [1,0,1,0,0,3,3,0,2,1],
+                            [1,0,1,0,3,0,0,0,2,1],
+                            [1,0,0,0,1,1,1,1,1,1],
+                            [1,0,0,4,0,0,0,0,0,1],
+                            [1,1,1,1,1,1,1,1,1,1]
+                        ],
+                        player: {x: 3, y: 8}
+                    }
+                ];
+            }
+
+            init() {
+                this.loadLevel(this.currentLevel);
+                this.setupEventListeners();
+                this.updateDisplay();
+                this.draw();
+                this.animate();
+            }
+
+            loadLevel(levelIndex) {
+                this.currentLevel = levelIndex;
+                const level = this.levels[levelIndex];
+                this.grid = level.grid.map(row => [...row]);
+                this.player = {...level.player};
+                this.moveHistory = [];
+                this.moveCount = 0;
+                this.updateDisplay();
+            }
+
+            setupEventListeners() {
+                // 键盘控制
+                document.addEventListener('keydown', (e) => {
+                    if (e.key === 'r' || e.key === 'R') {
+                        this.loadLevel(this.currentLevel);
+                        return;
+                    }
+                    if (e.key === 'z' || e.key === 'Z') {
+                        this.undoMove();
+                        return;
+                    }
+                    
+                    let dx = 0, dy = 0;
+                    switch(e.key) {
+                        case 'ArrowUp': dy = -1; break;
+                        case 'ArrowDown': dy = 1; break;
+                        case 'ArrowLeft': dx = -1; break;
+                        case 'ArrowRight': dx = 1; break;
+                    }
+                    
+                    if (dx !== 0 || dy !== 0) {
+                        this.movePlayer(dx, dy);
+                    }
+                });
+
+                // 鼠标/触摸控制
+                this.canvas.addEventListener('click', (e) => {
+                    const rect = this.canvas.getBoundingClientRect();
+                    const x = e.clientX - rect.left;
+                    const y = e.clientY - rect.top;
+                    this.handleClick(x, y);
+                });
+
+                // 触摸控制（移动端）
+                this.canvas.addEventListener('touchstart', (e) => {
+                    e.preventDefault();
+                    const rect = this.canvas.getBoundingClientRect();
+                    const touch = e.touches[0];
+                    const x = touch.clientX - rect.left;
+                    const y = touch.clientY - rect.top;
+                    this.handleClick(x, y);
+                }, { passive: false });
+            }
+
+            handleClick(x, y) {
+                const gridX = Math.floor(x / CONFIG.BLOCK_SIZE);
+                const gridY = Math.floor(y / CONFIG.BLOCK_SIZE);
+                
+                let dx = gridX - this.player.x;
+                let dy = gridY - this.player.y;
+                
+                // 简化移动方向（只允许直线移动）
+                if (Math.abs(dx) > Math.abs(dy)) {
+                    dy = 0;
+                    dx = dx > 0 ? 1 : -1;
+                } else {
+                    dx = 0;
+                    dy = dy > 0 ? 1 : -1;
+                }
+                
+                this.movePlayer(dx, dy);
+            }
+
+            movePlayer(dx, dy) {
+                const newX = this.player.x + dx;
+                const newY = this.player.y + dy;
+                
+                // 检查墙壁
+                if (this.grid[newY][newX] === 1) return;
+                
+                // 检查箱子
+                if (this.grid[newY][newX] === 3 || this.grid[newY][newX] === 5) {
+                    const boxX = newX + dx;
+                    const boxY = newY + dy;
+                    
+                    // 箱子可以移动吗？
+                    if (this.grid[boxY][boxX] !== 1 && 
+                        this.grid[boxY][boxX] !== 3 && 
+                        this.grid[boxY][boxX] !== 5) {
+                        
+                        // 移动箱子
+                        const boxValue = this.grid[boxY][boxX];
+                        this.grid[boxY][boxX] = boxValue === 2 ? 5 : 3;
+                        
+                        // 恢复原位置
+                        this.grid[newY][newX] = this.grid[newY][newX] === 5 ? 2 : 0;
+                    } else {
+                        return; // 箱子不能移动
+                    }
+                }
+                
+                // 保存移动历史用于撤销
+                this.moveHistory.push({
+                    grid: this.grid.map(row => [...row]),
+                    player: {...this.player},
+                    moveCount: this.moveCount
+                });
+                
+                // 移动玩家
+                const oldValue = this.grid[this.player.y][this.player.x];
+                this.grid[this.player.y][this.player.x] = oldValue === 4 ? 0 : oldValue === 6 ? 2 : 0;
+                
+                this.player.x = newX;
+                this.player.y = newY;
+                
+                const newValue = this.grid[newY][newX];
+                this.grid[newY][newX] = newValue === 2 ? 6 : newValue === 5 ? 4 : 4;
+                
+                this.moveCount++;
+                this.updateDisplay();
+                
+                // 检查关卡完成
+                if (this.checkLevelComplete()) {
+                    this.showLevelComplete();
+                }
+            }
+
+            undoMove() {
+                if (this.moveHistory.length > 0) {
+                    const lastState = this.moveHistory.pop();
+                    this.grid = lastState.grid;
+                    this.player = lastState.player;
+                    this.moveCount = lastState.moveCount;
+                    this.updateDisplay();
+                }
+            }
+
+            checkLevelComplete() {
+                for (let y = 0; y < this.grid.length; y++) {
+                    for (let x = 0; x < this.grid[y].length; x++) {
+                        if (this.grid[y][x] === 2 || this.grid[y][x] === 3) {
+                            return false;
+                        }
+                    }
+                }
+                return true;
+            }
+
+            showLevelComplete() {
+                setTimeout(() => {
+                    if (this.currentLevel < this.levels.length - 1) {
+                        if (confirm(`🎉 关卡完成！\n步数: ${this.moveCount}\n\n进入下一关？`)) {
+                            this.loadLevel(this.currentLevel + 1);
+                        }
+                    } else {
+                        alert('🏆 恭喜！你完成了所有关卡！\n\n游戏结束！');
+                    }
+                }, 300);
+            }
+
+            updateDisplay() {
+                document.getElementById('levelDisplay').textContent = this.currentLevel + 1;
+                document.getElementById('totalLevels').textContent = this.levels.length;
+                document.getElementById('moveCount').textContent = this.moveCount;
+            }
+
+            draw() {
+                this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+                
+                // 绘制网格背景
+                for (let y = 0; y < this.grid.length; y++) {
+                    for (let x = 0; x < this.grid[y].length; x++) {
+                        const rect = [
+                            x * CONFIG.BLOCK_SIZE,
+                            y * CONFIG.BLOCK_SIZE,
+                            CONFIG.BLOCK_SIZE,
+                            CONFIG.BLOCK_SIZE
+                        ];
+                        
+                        // 地板
+                        this.ctx.fillStyle = CONFIG.COLORS.FLOOR;
+                        this.ctx.fillRect(...rect);
+                        
+                        // 墙壁
+                        if (this.grid[y][x] === 1) {
+                            this.ctx.fillStyle = CONFIG.COLORS.WALL;
+                            this.ctx.fillRect(...rect);
+                            this.ctx.strokeStyle = '#2d3748';
+                            this.ctx.lineWidth = 2;
+                            this.ctx.strokeRect(...rect);
+                        }
+                        
+                        // 目标点
+                        if (this.grid[y][x] === 2 || this.grid[y][x] === 5 || this.grid[y][x] === 6) {
+                            this.ctx.fillStyle = CONFIG.COLORS.TARGET;
+                            this.ctx.beginPath();
+                            this.ctx.arc(
+                                x * CONFIG.BLOCK_SIZE + CONFIG.BLOCK_SIZE/2,
+                                y * CONFIG.BLOCK_SIZE + CONFIG.BLOCK_SIZE/2,
+                                CONFIG.BLOCK_SIZE/4,
+                                0,
+                                Math.PI * 2
+                            );
+                            this.ctx.fill();
+                        }
+                        
+                        // 箱子
+                        if (this.grid[y][x] === 3 || this.grid[y][x] === 5) {
+                            this.ctx.fillStyle = this.grid[y][x] === 5 ? 
+                                CONFIG.COLORS.BOX_ON_TARGET : CONFIG.COLORS.BOX;
+                            this.ctx.fillRect(
+                                x * CONFIG.BLOCK_SIZE + 4,
+                                y * CONFIG.BLOCK_SIZE + 4,
+                                CONFIG.BLOCK_SIZE - 8,
+                                CONFIG.BLOCK_SIZE - 8
+                            );
+                            this.ctx.strokeStyle = '#000';
+                            this.ctx.lineWidth = 2;
+                            this.ctx.strokeRect(
+                                x * CONFIG.BLOCK_SIZE + 4,
+                                y * CONFIG.BLOCK_SIZE + 4,
+                                CONFIG.BLOCK_SIZE - 8,
+                                CONFIG.BLOCK_SIZE - 8
+                            );
+                        }
+                        
+                        // 玩家
+                        if (this.grid[y][x] === 4 || this.grid[y][x] === 6) {
+                            this.ctx.fillStyle = this.grid[y][x] === 6 ? 
+                                CONFIG.COLORS.PLAYER_ON_TARGET : CONFIG.COLORS.PLAYER;
+                            this.ctx.beginPath();
+                            this.ctx.arc(
+                                x * CONFIG.BLOCK_SIZE + CONFIG.BLOCK_SIZE/2,
+                                y * CONFIG.BLOCK_SIZE + CONFIG.BLOCK_SIZE/2,
+                                CONFIG.BLOCK_SIZE/3,
+                                0,
+                                Math.PI * 2
+                            );
+                            this.ctx.fill();
+                            
+                            // 玩家眼睛
+                            this.ctx.fillStyle = 'white';
+                            this.ctx.beginPath();
+                            this.ctx.arc(
+                                x * CONFIG.BLOCK_SIZE + CONFIG.BLOCK_SIZE/2 - 5,
+                                y * CONFIG.BLOCK_SIZE + CONFIG.BLOCK_SIZE/2 - 5,
+                                4,
+                                0,
+                                Math.PI * 2
+                            );
+                            this.ctx.fill();
+                        }
+                    }
+                }
+                
+                // 绘制网格线
+                this.ctx.strokeStyle = 'rgba(0,0,0,0.1)';
+                this.ctx.lineWidth = 1;
+                for (let x = 0; x <= this.grid[0].length; x++) {
+                    this.ctx.beginPath();
+                    this.ctx.moveTo(x * CONFIG.BLOCK_SIZE, 0);
+                    this.ctx.lineTo(x * CONFIG.BLOCK_SIZE, this.canvas.height);
+                    this.ctx.stroke();
+                }
+                for (let y = 0; y <= this.grid.length; y++) {
+                    this.ctx.beginPath();
+                    this.ctx.moveTo(0, y * CONFIG.BLOCK_SIZE);
+                    this.ctx.lineTo(this.canvas.width, y * CONFIG.BLOCK_SIZE);
+                    this.ctx.stroke();
+                }
+            }
+
+            animate() {
+                this.draw();
+                requestAnimationFrame(() => this.animate());
+            }
+        }
+
+        // 页面加载时启动游戏
+        window.addEventListener('load', () => {
+            new SokobanGame();
+            console.log('🎮 推箱子游戏已启动！');
+        });
+    </script>
+</body>
+</html>
